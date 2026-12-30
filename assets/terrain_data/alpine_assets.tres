@@ -1,0 +1,39 @@
+[gd_resource type="Terrain3DAssets" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/grass_alb_ht.png" id="1_w8x14"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/grass_nrm_rgh.png" id="2_tuqx6"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/rock_alb_ht.png" id="3_k5udd"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/rock_nrm_rgh.png" id="4_e1plb"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/road_alb_ht.png" id="5_qp0m3"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/road_nrm_rgh.png" id="6_ipne0"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/snow_alb_ht.png" id="7_exyn0"]
+[ext_resource type="Texture2D" path="res://assets/terrain_data/textures/snow_nrm_rgh.png" id="8_icsn5"]
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_ynslt"]
+name = "Alpine Grass"
+albedo_texture = ExtResource("1_w8x14")
+normal_texture = ExtResource("2_tuqx6")
+uv_scale = 0.14
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_eb0pw"]
+name = "Granite Cliff"
+id = 1
+albedo_texture = ExtResource("3_k5udd")
+normal_texture = ExtResource("4_e1plb")
+uv_scale = 0.08
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_2omuq"]
+name = "Mountain Tarmac"
+id = 2
+albedo_texture = ExtResource("5_qp0m3")
+normal_texture = ExtResource("6_ipne0")
+uv_scale = 0.22
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_jrv7n"]
+name = "Summit Snow"
+id = 3
+albedo_texture = ExtResource("7_exyn0")
+normal_texture = ExtResource("8_icsn5")
+
+[resource]
+texture_list = Array[Terrain3DTextureAsset]([SubResource("Terrain3DTextureAsset_ynslt"), SubResource("Terrain3DTextureAsset_eb0pw"), SubResource("Terrain3DTextureAsset_2omuq"), SubResource("Terrain3DTextureAsset_jrv7n")])
