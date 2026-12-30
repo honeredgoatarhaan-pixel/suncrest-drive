@@ -352,10 +352,15 @@ func build_manhattan() -> bool:
 	add_child(sh_lbl)
 
 	for lm in data.get("landmarks", []):
+		var lm_name := str(lm.get("name", "Landmark"))
+		# Skip duplicating banks & police stations (NavMap already draws crisp $ and P markers for them!)
+		var lml := lm_name.to_lower()
+		if "bank" in lml or "trust" in lml or "precinct" in lml or "nypd" in lml:
+			continue
 		var lp_r: Array = lm.get("pos", [0.0, 0.0])
 		var lc_r: Array = lm.get("color", [0.24, 0.84, 1.0])
 		landmarks.append({
-			"name": str(lm.get("name", "Landmark")),
+			"name": lm_name,
 			"pos": Vector3(float(lp_r[0]), 0.0, float(lp_r[1])),
 			"color": Color(float(lc_r[0]), float(lc_r[1]), float(lc_r[2])),
 		})

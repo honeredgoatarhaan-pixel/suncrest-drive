@@ -682,6 +682,23 @@ func get_gear_label() -> String:
 	return "A%d" % clampi(current_gear, 1, MAX_FORWARD_GEAR)
 
 
+func cycle_camera() -> void:
+	cam_mode = (cam_mode + 1) % CAM_NAMES.size()
+
+
+func toggle_park_lock() -> void:
+	var hud = get_tree().get_first_node_in_group("hud")
+	is_parked = not is_parked
+	_park_anchor_set = false
+	if is_parked:
+		engine_force = 0.0
+		brake = 240.0
+		is_boosting = false
+		is_drifting = false
+	if hud and hud.has_method("show_toast"):
+		hud.show_toast("PARK LOCK ENGAGED [K] — Car locked in place! Press [K] again to drive." if is_parked else "PARK LOCK RELEASED [K] — Ready to drive!", 2.4)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not driver_active:
 		return
@@ -704,18 +721,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_auto_gear()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_C:
-			cam_mode = (cam_mode + 1) % CAM_NAMES.size()
+			cycle_camera()
 		elif event.keycode == KEY_K:
 			get_viewport().set_input_as_handled()
-			is_parked = not is_parked
-			_park_anchor_set = false
-			if is_parked:
-				engine_force = 0.0
-				brake = 240.0
-				is_boosting = false
-				is_drifting = false
-			if hud and hud.has_method("show_toast"):
-				hud.show_toast("PARK LOCK ENGAGED [K] — Car locked in place! Press [K] again to drive." if is_parked else "PARK LOCK RELEASED [K] — Ready to drive!", 2.4)
+			toggle_park_lock()
 		elif event.keycode == KEY_E:
 			get_viewport().set_input_as_handled()
 			if speed_kmh < 28.0:

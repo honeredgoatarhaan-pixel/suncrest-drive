@@ -1,7 +1,7 @@
 {
-  "version": 14,
-  "version_name": "v1.1.1",
+  "version": 15,
+  "version_name": "v1.1.2",
   "engine_version": 3,
-  "notes": "Renamed default map label to New York across HUD, menus, navigation map, and interior/exterior prompts; keeps all v1.1.0 features (230 enterable multi-floor buildings, Material Maker 1.3 PBR materials, GTA-style NPCs, GPU nitro afterburner fire, and Tokyo — Shibuya).",
+  "notes": "Major mobile UI & control overhaul: moved Radar + compact Speedometer out of touch joystick/buttons zone (zero overlap!), replaced fragile mobile key taps with direct actions + added FIX road-recovery button + active weapon highlight, fixed interior elevator keyboard shortcuts & added Lobby/Roof quick-jump bar, made all modals viewport-fitted & scrollable, fixed duplicate Nav Map labels with dark pills, and updated New York HUD counters.",
   "manifest_url": "https://github.com/honeredgoatarhaan-pixel/suncrest-drive/releases/latest/download/manifest.json"
 }

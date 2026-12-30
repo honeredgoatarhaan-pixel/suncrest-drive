@@ -27,6 +27,8 @@ var _look_last_pos: Vector2 = Vector2.ZERO
 var _active_strengths: Dictionary = {}
 var _wm: Node = null
 var _was_on_foot: bool = false
+var _weapon_btns: Array[Button] = []
+var _was_active_weapon: int = -99
 
 
 func _ready() -> void:
@@ -156,9 +158,13 @@ func _build_ui() -> void:
 		var hud = get_tree().get_first_node_in_group("hud")
 		if hud and hud.has_method("toggle_garage"): hud.toggle_garage()
 	)
-	_make_tap_btn(_common_layer, "E", 82, 156, Vector2(46, 36), func():
-		_send_key_tap(KEY_E)
-	, Color(0.95, 0.60, 0.16, 0.80))
+	_make_tap_btn(_common_layer, "USE [E]", 82, 156, Vector2(68, 36), func():
+		if not _wm: return
+		if bool(_wm.get("on_foot")) and _wm.get("player_walker"):
+			_wm.player_walker.trigger_interact_action()
+		elif _wm.get("player_car") and float(_wm.player_car.speed_kmh) < 28.0:
+			_wm.exit_vehicle()
+	, Color(0.95, 0.60, 0.16, 0.86))
 
 	# === SHARED SMOOTH ANALOG JOYSTICK (driving & on-foot!) ===
 	_joy_pad = Panel.new()
@@ -243,15 +249,25 @@ func _build_ui() -> void:
 		Color(0.95, 0.60, 0.16, 0.74),
 		12
 	)
-	_make_tap_btn(_drive_layer, "CAM", 124, 18, Vector2(56, 34), func(): _send_key_tap(KEY_C))
-	_make_tap_btn(_drive_layer, "PARK", 124, 80, Vector2(58, 34), func(): _send_key_tap(KEY_K))
-	_make_tap_btn(_drive_layer, "GEAR", 124, 144, Vector2(56, 34), func():
+	_make_tap_btn(_drive_layer, "CAM", 124, 18, Vector2(54, 34), func():
+		if _wm and _wm.get("player_car") and _wm.player_car.has_method("cycle_camera"):
+			_wm.player_car.cycle_camera()
+	)
+	_make_tap_btn(_drive_layer, "PARK", 124, 76, Vector2(54, 34), func():
+		if _wm and _wm.get("player_car") and _wm.player_car.has_method("toggle_park_lock"):
+			_wm.player_car.toggle_park_lock()
+	)
+	_make_tap_btn(_drive_layer, "GEAR", 124, 134, Vector2(52, 34), func():
 		if _wm and _wm.get("player_car"):
 			var car = _wm.player_car
 			if not car.manual_gear_mode: car.set_manual_gear(1)
 			elif car.current_gear >= 5: car.set_auto_gear()
 			else: car.set_manual_gear(car.current_gear + 1)
 	)
+	_make_tap_btn(_drive_layer, "FIX", 124, 190, Vector2(44, 34), func():
+		if _wm and _wm.has_method("_recover_to_nearest_road"):
+			_wm._recover_to_nearest_road()
+	, Color(0.20, 0.48, 0.72, 0.76))
 
 	# === ON-FOOT LAYER ===
 	_foot_layer = Control.new()
@@ -287,14 +303,16 @@ func _build_ui() -> void:
 	)
 	_foot_layer.add_child(rld_btn)
 
-	# Compact weapon selector row (1..5 + 0 holster)
+	# Compact weapon selector row (0 holster + 1..5 with active orange highlight!)
+	_weapon_btns.clear()
 	for wi in range(6):
 		var slot := wi
 		var lbl := "0" if wi == 0 else str(wi)
-		_make_tap_btn(_foot_layer, lbl, 124, 18 + float(wi) * 36.0, Vector2(32, 32), func():
+		var wb := _make_tap_btn(_foot_layer, lbl, 124, 18 + float(wi) * 36.0, Vector2(32, 32), func():
 			if _wm and _wm.get("action_systems"):
 				_wm.action_systems.select_weapon(slot)
 		)
+		_weapon_btns.append(wb)
 
 
 func _release_joystick() -> void:
@@ -389,3 +407,14 @@ func _process(_delta: float) -> void:
 		if _foot_layer: _foot_layer.visible = on_f
 		if _joy_hint_lbl:
 			_joy_hint_lbl.text = "MOVE" if on_f else "DRIVE / REV"
+		if on_f and _wm.get("action_systems"):
+			var aw: int = int(_wm.action_systems.active_weapon_idx) + 1 # 0=holster, 1..5=guns
+			if aw != _was_active_weapon:
+				_was_active_weapon = aw
+				for bi in _weapon_btns.size():
+					var active_b := (bi == aw)
+					_weapon_btns[bi].add_theme_stylebox_override("normal", _make_btn_style(
+						Color(0.95, 0.60, 0.16, 0.90) if active_b else Color(0.08, 0.10, 0.14, 0.68),
+						Color(1, 1, 1, 0.55) if active_b else Color(1, 1, 1, 0.24),
+						10
+					))

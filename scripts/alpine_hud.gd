@@ -335,31 +335,37 @@ class NavMapCanvas extends Control:
 			draw_rect(Rect2(sp - Vector2(half_sz, half_sz), Vector2(half_sz * 2.0, half_sz * 2.0)), soc.color, false, 1.5)
 			draw_string(font, sp + Vector2(-half_sz, -half_sz - 4), str(soc.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, soc.color)
 
+		var draw_pill_label := func(pos: Vector2, text: String, col: Color) -> void:
+			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			draw_rect(Rect2(pos + Vector2(-3, -10), Vector2(tw + 6, 14)), Color(0.04, 0.05, 0.07, 0.84))
+			draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
 		for lm in nd.get("landmarks", []):
 			if str(lm.name) == "Suncrest Residency":
 				continue
 			var lp := _world_to_px(lm.pos, he)
 			draw_circle(lp, 4.5, lm.color)
-			draw_string(font, lp + Vector2(7, 4), str(lm.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, lm.color)
+			var l_off := Vector2(-28, 22) if ("park" in str(lm.name).to_lower()) else Vector2(8, 4)
+			draw_pill_label.call(lp + l_off, str(lm.name), lm.color)
 
 		for b in nd.get("banks", []):
 			var bp := _world_to_px(b.pos, he)
 			draw_circle(bp, 8.0, Color(0.98, 0.78, 0.16))
 			draw_string(font, bp + Vector2(-4, 4), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.08, 0.08, 0.10))
-			draw_string(font, bp + Vector2(11, 4), str(b.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.88, 0.34))
+			draw_pill_label.call(bp + Vector2(12, 4), str(b.name), Color(1.0, 0.88, 0.34))
 
 		for ps in nd.get("police", []):
 			var psp := _world_to_px(ps.pos, he)
 			draw_circle(psp, 7.5, Color(0.20, 0.56, 1.0))
 			draw_string(font, psp + Vector2(-4, 4), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
-			draw_string(font, psp + Vector2(10, 4), str(ps.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.56, 0.82, 1.0))
+			draw_pill_label.call(psp + Vector2(11, 4), str(ps.name), Color(0.56, 0.82, 1.0))
 
 		var sh_p: Vector3 = nd.get("safehouse", Vector3.ZERO)
 		if sh_p != Vector3.ZERO:
 			var shp := _world_to_px(sh_p, he)
 			draw_rect(Rect2(shp - Vector2(7, 7), Vector2(14, 14)), Color(0.22, 0.86, 0.50))
 			draw_string(font, shp + Vector2(-4, 4), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.06, 0.08, 0.10))
-			draw_string(font, shp + Vector2(11, 4), "Safehouse", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.46, 0.96, 0.66))
+			draw_pill_label.call(shp + Vector2(12, 4), "Safehouse", Color(0.46, 0.96, 0.66))
 
 		var acts = wm.get("action_systems")
 		if acts:
@@ -622,6 +628,7 @@ func _build_ui() -> void:
 
 	# Bottom-Right: Forza-inspired minimal speed cluster
 	var br_panel := PanelContainer.new()
+	_speed_card = br_panel
 	br_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	br_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	br_panel.offset_left = -256
@@ -672,7 +679,7 @@ func _build_ui() -> void:
 	spd_row.add_child(_speed_unit_lbl)
 
 	_rpm_bar = ProgressBar.new()
-	_rpm_bar.custom_minimum_size = Vector2(194, 3)
+	_rpm_bar.custom_minimum_size = Vector2(118, 3)
 	_rpm_bar.show_percentage = false
 	var rpm_bg := StyleBoxFlat.new(); rpm_bg.bg_color = Color(1.0, 1.0, 1.0, 0.09); rpm_bg.set_corner_radius_all(2)
 	var rpm_fill := StyleBoxFlat.new(); rpm_fill.bg_color = Color(0.95, 0.96, 0.98, 0.85); rpm_fill.set_corner_radius_all(2)
@@ -681,7 +688,7 @@ func _build_ui() -> void:
 	br.add_child(_rpm_bar)
 
 	_nitro_bar = ProgressBar.new()
-	_nitro_bar.custom_minimum_size = Vector2(194, 4)
+	_nitro_bar.custom_minimum_size = Vector2(118, 4)
 	_nitro_bar.show_percentage = false
 	var sb_bg := StyleBoxFlat.new()
 	sb_bg.bg_color = Color(1.0, 1.0, 1.0, 0.12)
@@ -700,6 +707,7 @@ func _build_ui() -> void:
 	br.add_child(_alt_lbl)
 
 	var help := Label.new()
+	_speed_hints_lbl = help
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	help.text = "N Map  ·  P Controls  ·  Tab Garage  ·  U Updates"
 	help.add_theme_font_size_override("font_size", 10)
@@ -796,19 +804,48 @@ func _build_ui() -> void:
 	_build_update_ui(root)
 
 
+var _elev_quick_row: HBoxContainer = null
+var _speed_card: PanelContainer = null
+var _speed_hints_lbl: Label = null
+
+func _find_modal_panel(vb: Node) -> PanelContainer:
+	var n := vb
+	while n != null:
+		if n is PanelContainer:
+			return n as PanelContainer
+		n = n.get_parent()
+	return null
+
+
 func _make_modal_panel(root: Control, w: int, h: int) -> VBoxContainer:
+	var vp_sz := Vector2(960.0, 540.0)
+	if get_viewport():
+		var vr := get_viewport().get_visible_rect().size
+		if vr.x > 100.0 and vr.y > 100.0:
+			vp_sz = vr
+	var fit_w := minf(float(w), vp_sz.x - 36.0)
+	var fit_h := minf(float(h), vp_sz.y - 32.0)
 	var p := PanelContainer.new()
 	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.offset_left = -w * 0.5
-	p.offset_top = -h * 0.5
-	p.offset_right = w * 0.5
-	p.offset_bottom = h * 0.5
+	p.offset_left = -fit_w * 0.5
+	p.offset_top = -fit_h * 0.5
+	p.offset_right = fit_w * 0.5
+	p.offset_bottom = fit_h * 0.5
 	p.visible = false
-	p.add_theme_stylebox_override("panel", _make_card_style(BG_MODAL, BORDER_SUBTLE, 12, 22, 18))
+	p.add_theme_stylebox_override("panel", _make_card_style(BG_MODAL, BORDER_SUBTLE, 12, 18, 14))
 	root.add_child(p)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	p.add_child(outer)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(sc)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	p.add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 8)
+	sc.add_child(vb)
 	return vb
 
 
@@ -854,7 +891,7 @@ func _section_label(vb: VBoxContainer, txt: String) -> void:
 func _build_garage_ui(root: Control) -> void:
 	var vb := _make_modal_panel(root, 720, 496)
 	vb.add_theme_constant_override("separation", 6)
-	_garage_panel = vb.get_parent() as PanelContainer
+	_garage_panel = _find_modal_panel(vb)
 	_modal_header(vb, "Garage, Graphics & Maps", "Tap outside or ✕")
 
 	_section_label(vb, "Vehicles")
@@ -1025,7 +1062,7 @@ func _build_garage_ui(root: Control) -> void:
 
 func _build_gmaps_ui(root: Control) -> void:
 	var vb := _make_modal_panel(root, 620, 390)
-	_gmaps_panel = vb.get_parent() as PanelContainer
+	_gmaps_panel = _find_modal_panel(vb)
 	_modal_header(vb, "World Map Loader", "Tap outside or ✕")
 
 	_section_label(vb, "Search any city or street")
@@ -1085,7 +1122,7 @@ func _build_gmaps_ui(root: Control) -> void:
 
 func _build_nav_map_ui(root: Control) -> void:
 	var vb := _make_modal_panel(root, 700, 468)
-	_nav_map_panel = vb.get_parent() as PanelContainer
+	_nav_map_panel = _find_modal_panel(vb)
 	_nav_map_hdr_lbl = _modal_header(vb, "Navigation Map & Cities", "Tap outside or ✕")
 
 	var city_row := HBoxContainer.new()
@@ -1111,6 +1148,7 @@ func _build_nav_map_ui(root: Control) -> void:
 		city_row.add_child(mb)
 
 	var map_frame := PanelContainer.new()
+	map_frame.custom_minimum_size = Vector2(0, 300)
 	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_frame.add_theme_stylebox_override("panel", _make_card_style(BG_INSET, BORDER_STRONG, 6, 4, 4))
 	vb.add_child(map_frame)
@@ -1131,7 +1169,7 @@ func _build_nav_map_ui(root: Control) -> void:
 
 func _build_controls_ui(root: Control) -> void:
 	var vb := _make_modal_panel(root, 640, 440)
-	_controls_panel = vb.get_parent() as PanelContainer
+	_controls_panel = _find_modal_panel(vb)
 	_modal_header(vb, "Controls", "Tap outside or ✕")
 
 	var sections := [
@@ -1182,10 +1220,15 @@ var _elev_interior_mode: bool = false
 
 func _build_elevator_ui(root: Control) -> void:
 	var vb := _make_modal_panel(root, 460, 380)
-	_elevator_panel = vb.get_parent() as PanelContainer
+	_elevator_panel = _find_modal_panel(vb)
 	_elev_hdr_lbl = _modal_header(vb, "Elevator", "Tap outside or ✕")
 
+	_elev_quick_row = HBoxContainer.new()
+	_elev_quick_row.add_theme_constant_override("separation", 8)
+	vb.add_child(_elev_quick_row)
+
 	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 196)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(scroll)
@@ -1211,6 +1254,34 @@ func open_interior_elevator_ui(bldg_name: String, cur_floor: int, max_floor: int
 	if _elev_hdr_lbl:
 		var ft := "Lobby (G)" if cur_floor <= 0 else ("Roof (%dF)" % max_floor if cur_floor >= max_floor else "Floor %d" % cur_floor)
 		_elev_hdr_lbl.text = "%s  ·  %s" % [bldg_name, ft]
+	if _elev_quick_row:
+		for qc in _elev_quick_row.get_children():
+			qc.queue_free()
+		for qdef in [["⚡ Lobby (G)", 0], ["★ Roof (%dF)" % max_floor, max_floor]]:
+			var qfl: int = int(qdef[1])
+			var qb := Button.new(); qb.text = str(qdef[0]); qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_style_button(qb, "primary" if qfl == cur_floor else "ok")
+			qb.pressed.connect(func():
+				close_elevator_ui()
+				var wm = get_tree().get_first_node_in_group("world_manager")
+				if wm and wm.get("interior_streamer") and wm.get("player_walker"):
+					wm.interior_streamer.go_to_floor(qfl, wm.player_walker)
+			)
+			_elev_quick_row.add_child(qb)
+	if _elev_quick_row:
+		for qc in _elev_quick_row.get_children():
+			qc.queue_free()
+		for qdef in [["⚡ Lobby (G)", 0], ["★ Roof (%dF)" % max_floor, max_floor]]:
+			var qfl: int = int(qdef[1])
+			var qb := Button.new(); qb.text = str(qdef[0]); qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_style_button(qb, "primary" if qfl == cur_floor else "ok")
+			qb.pressed.connect(func():
+				close_elevator_ui()
+				var wm = get_tree().get_first_node_in_group("world_manager")
+				if wm and wm.get("interior_streamer") and wm.get("player_walker"):
+					wm.interior_streamer.go_to_floor(qfl, wm.player_walker)
+			)
+			_elev_quick_row.add_child(qb)
 	if _elev_grid:
 		for ch in _elev_grid.get_children():
 			ch.queue_free()
@@ -1306,7 +1377,7 @@ func _build_update_ui(root: Control) -> void:
 
 	# Full Updates Modal
 	var vb := _make_modal_panel(root, 480, 296)
-	_update_panel = vb.get_parent() as PanelContainer
+	_update_panel = _find_modal_panel(vb)
 	_modal_header(vb, "Game Updates", "Tap outside or ✕")
 
 	_update_ver_lbl = Label.new()
@@ -1694,7 +1765,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif _elevator_open:
 			var wm = get_tree().get_first_node_in_group("world_manager")
-			if event.keycode >= KEY_1 and event.keycode <= KEY_7:
+			if event.keycode == KEY_ESCAPE:
+				close_elevator_ui()
+				get_viewport().set_input_as_handled()
+			elif _elev_interior_mode and wm and wm.get("interior_streamer") and wm.get("player_walker"):
+				var ist = wm.get("interior_streamer")
+				if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+					close_elevator_ui()
+					ist.go_to_floor(mini(int(ist.total_floors), int(event.keycode) - int(KEY_0)), wm.player_walker)
+					get_viewport().set_input_as_handled()
+				elif event.keycode == KEY_0 or event.keycode == KEY_G:
+					close_elevator_ui()
+					ist.go_to_floor(0, wm.player_walker)
+					get_viewport().set_input_as_handled()
+				elif event.keycode == KEY_R:
+					close_elevator_ui()
+					ist.go_to_floor(int(ist.total_floors), wm.player_walker)
+					get_viewport().set_input_as_handled()
+			elif event.keycode >= KEY_1 and event.keycode <= KEY_7:
 				var fn: int = int(event.keycode) - int(KEY_0)
 				close_elevator_ui()
 				if wm and wm.has_method("ride_society_elevator"):
@@ -1714,9 +1802,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				close_elevator_ui()
 				if wm and wm.has_method("ride_society_elevator"):
 					wm.ride_society_elevator(_elev_tower_idx, 8, true)
-				get_viewport().set_input_as_handled()
-			elif event.keycode == KEY_ESCAPE:
-				close_elevator_ui()
 				get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
 			if is_modal_open():
@@ -1745,7 +1830,8 @@ func _process(delta: float) -> void:
 		_update_pulse.position = Vector2(sweep * (bw - seg_w), 0.0)
 		_update_pulse.size = Vector2(seg_w, _update_bar.size.y if _update_bar.size.y > 0.0 else 8.0)
 	if _hud_map_btn:
-		_hud_map_btn.visible = (not is_modal_open())
+		var mob_m = wm.get_node_or_null("MobileControls") if wm else null
+		_hud_map_btn.visible = (not is_modal_open()) and not (mob_m != null and bool(mob_m.visible))
 	if _hud_update_btn:
 		var banner_on: bool = _update_banner != null and _update_banner.visible
 		_hud_update_btn.visible = (not is_modal_open()) and (not banner_on)
@@ -1785,10 +1871,48 @@ func _process(delta: float) -> void:
 
 		if wm.race_active:
 			_race_lbl.text = "Sprint  %d/%d  ·  %.1fs" % [wm.next_cp_idx, wm.checkpoints.size(), wm.race_timer]
+		elif str(wm.get("current_map_id")) == "manhattan":
+			_race_lbl.text = "New York  ·  230 Buildings"
+		elif str(wm.get("current_map_id")) == "tokyo_shibuya":
+			_race_lbl.text = "Tokyo  ·  Shibuya Crossing"
 		else:
 			var best_s := "%.1fs" % wm.best_summit_time if wm.best_summit_time < 9000.0 else "—"
 			_race_lbl.text = "Free Roam  ·  Best %s" % best_s
-		_score_lbl.text = "Score %d  ·  Coins %d/12" % [car.total_score if car else 0, wm.coins_collected]
+		var cur_mid_s := str(wm.get("current_map_id"))
+		if cur_mid_s == "manhattan" or cur_mid_s == "tokyo_shibuya":
+			var ist_n = wm.get("interior_streamer")
+			if ist_n and bool(ist_n.get("is_inside")):
+				_score_lbl.text = "Floor %d/%d  ·  Score %d" % [int(ist_n.current_floor), int(ist_n.total_floors), car.total_score if car else 0]
+			else:
+				_score_lbl.text = "Score %d  ·  Press E at glowing doors" % (car.total_score if car else 0)
+		else:
+			_score_lbl.text = "Score %d  ·  Coins %d/12" % [car.total_score if car else 0, wm.coins_collected]
+
+		# Keep Radar, Speedometer & Mobile Touch Controls 100% collision-free!
+		var mob_n = wm.get_node_or_null("MobileControls")
+		var mob_on: bool = (mob_n != null and bool(mob_n.visible))
+		if _radar:
+			if mob_on:
+				_radar.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				_radar.offset_left = 18; _radar.offset_top = 166
+				_radar.offset_right = 122; _radar.offset_bottom = 270
+			else:
+				_radar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+				_radar.offset_left = 20; _radar.offset_top = -156
+				_radar.offset_right = 156; _radar.offset_bottom = -20
+		if _speed_card:
+			if mob_on:
+				_speed_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				_speed_card.offset_left = 132; _speed_card.offset_top = 166
+				_speed_card.offset_right = 286; _speed_card.offset_bottom = 266
+				if _speed_num_lbl: _speed_num_lbl.add_theme_font_size_override("font_size", 32)
+			else:
+				_speed_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+				_speed_card.offset_left = -256; _speed_card.offset_top = -126
+				_speed_card.offset_right = -18; _speed_card.offset_bottom = -18
+				if _speed_num_lbl: _speed_num_lbl.add_theme_font_size_override("font_size", 42)
+		if _speed_hints_lbl:
+			_speed_hints_lbl.visible = not mob_on
 
 		var acts = wm.get("action_systems")
 		if acts:
