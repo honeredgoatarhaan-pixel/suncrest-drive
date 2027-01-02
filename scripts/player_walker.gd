@@ -16,6 +16,12 @@ var riding_lift_cab: Node3D = null
 
 var _sit_state: int = 0 # 0=free, 1=approaching, 2=sitting_down, 3=seated_relaxing, 4=standing_up
 var _sit_is_bench: bool = false
+var _sit_is_desk: bool = false
+var _gesture_mode: String = ""
+var _gesture_t: float = 0.0
+var _balloon_active: bool = false
+var _balloon_origin: Vector3 = Vector3.ZERO
+var _balloon_t: float = 0.0
 var _sit_seat_pos: Vector3 = Vector3.ZERO
 var _sit_stand_pos: Vector3 = Vector3.ZERO
 var _sit_yaw: float = 0.0
@@ -217,12 +223,39 @@ func _physics_process(delta: float) -> void:
 	var hud = get_tree().get_first_node_in_group("hud")
 	var modal := bool(hud and hud.has_method("is_modal_open") and hud.is_modal_open())
 
+	if _balloon_active:
+		_step_balloon_flight(delta, hud)
+		return
+
 	if _sit_state > 0:
 		_step_sitting_animation(delta, hud, modal)
 		return
 
 	if _action_state > 0:
 		_step_functional_action(delta, hud, modal)
+		return
+
+	if _gesture_t > 0.0:
+		_gesture_t = maxf(0.0, _gesture_t - delta)
+		if _cam_pivot: _cam_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+		velocity = Vector3.ZERO
+		if _gesture_mode == "reach" or _gesture_mode == "sip":
+			if _arm_r: _arm_r.rotation.x = -1.35 + sin(_gesture_t * 9.0) * 0.18
+			if _elbow_r: _elbow_r.rotation.x = -1.05 if _gesture_mode == "sip" else -0.35
+			if _tea_cup: _tea_cup.visible = (_gesture_mode == "sip")
+		elif _gesture_mode == "shoot_hoop":
+			var p_up := sin(clampf(_gesture_t / 0.9, 0.0, 1.0) * PI)
+			if _arm_l: _arm_l.rotation.x = -2.4 * p_up
+			if _arm_r: _arm_r.rotation.x = -2.4 * p_up
+			_body_rig.position.y = p_up * 0.48
+		elif _gesture_mode == "crouch_loot":
+			var p_dn := sin(clampf(_gesture_t / 0.75, 0.0, 1.0) * PI)
+			_body_rig.position.y = -p_dn * 0.38
+			if _arm_r: _arm_r.rotation.x = -1.2 * p_dn
+		if _gesture_t <= 0.0:
+			_gesture_mode = ""
+			_body_rig.position.y = 0.0
+			if _tea_cup: _tea_cup.visible = false
 		return
 
 	var mv := test_move
@@ -259,6 +292,18 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 
 	move_and_slide()
+
+	# Solid-object bump response when sprinting into walls, cars, trees, fences, or buildings!
+	if get_slide_collision_count() > 0 and wish.length() > 0.2 and sprint:
+		var col := get_slide_collision(0)
+		var cn := col.get_normal()
+		if absf(cn.y) < 0.55:
+			var cp := col.get_position()
+			var vfx_w = get_tree().get_first_node_in_group("vfx_manager")
+			if vfx_w and vfx_w.has_method("spawn_dust_puff") and _interact_cd <= 0.0:
+				_interact_cd = 0.25
+				vfx_w.spawn_dust_puff(cp)
+			velocity += Vector3(cn.x, 0.0, cn.z).normalized() * 1.4
 
 	var hspd := Vector2(velocity.x, velocity.z).length()
 	speed_kmh = hspd * 3.6
@@ -321,13 +366,14 @@ func start_sitting_on_sofa(seat_pos: Vector3, face_tv_yaw: float, tv_mat: Materi
 		sm.set_shader_parameter("channel", float(randi() % 4))
 
 
-func start_sitting_on_bench(seat_pos: Vector3, face_yaw: float, label: String = "Park Bench") -> void:
+func start_sitting_on_bench(seat_pos: Vector3, face_yaw: float, label: String = "Park Bench", is_desk: bool = false) -> void:
 	if _sit_state > 0:
 		_sit_state = 4
 		_sit_t = 0.0
 		return
 	var fwd := Vector3(sin(face_yaw), 0.0, cos(face_yaw))
 	_sit_is_bench = true
+	_sit_is_desk = is_desk
 	_action_label = label
 	_sit_seat_pos = seat_pos
 	_sit_stand_pos = seat_pos + fwd * 0.65
@@ -336,6 +382,48 @@ func start_sitting_on_bench(seat_pos: Vector3, face_yaw: float, label: String = 
 	_sit_t = 0.0
 	_sit_state = 1
 	_sit_tv_mat = null
+
+
+func play_action_gesture(mode: String, face_pos: Vector3 = Vector3.ZERO) -> void:
+	_gesture_mode = mode
+	_gesture_t = 0.9 if mode == "shoot_hoop" else (0.75 if mode == "crouch_loot" else 1.1)
+	if face_pos != Vector3.ZERO:
+		var d := face_pos - global_position
+		if Vector2(d.x, d.z).length_squared() > 0.04:
+			_body_rig.rotation.y = atan2(d.x, d.z)
+
+
+func start_balloon_flight(origin: Vector3) -> void:
+	_balloon_active = true
+	_balloon_origin = origin
+	_balloon_t = 0.0
+
+
+func _step_balloon_flight(delta: float, hud) -> void:
+	_balloon_t += delta
+	velocity = Vector3.ZERO
+	speed_kmh = 0.0
+	if _cam_pivot: _cam_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+	# Smooth 9-second scenic flight: rise 3.5s -> panoramic hover 3.0s -> descend 2.5s!
+	var h := 0.0
+	if _balloon_t < 3.5:
+		h = smoothstep(0.0, 1.0, _balloon_t / 3.5) * 26.0
+		context_prompt = "Ascending in Balloon"
+	elif _balloon_t < 6.5:
+		h = 26.0 + sin(_balloon_t * 1.8) * 0.8
+		context_prompt = "Scenic Overlook · [E] Land"
+	elif _balloon_t < 9.0:
+		h = (1.0 - smoothstep(0.0, 1.0, (_balloon_t - 6.5) / 2.5)) * 26.0
+		context_prompt = "Descending"
+	else:
+		_balloon_active = false
+		global_position = _balloon_origin + Vector3(0.0, 0.25, 0.0)
+		context_prompt = ""
+		return
+	var sway := sin(_balloon_t * 1.1) * 1.2
+	global_position = _balloon_origin + Vector3(sway, h + 0.5, cos(_balloon_t * 0.9) * 0.9)
+	if Input.is_action_just_pressed("handbrake") and _balloon_t > 1.2:
+		_balloon_t = maxf(_balloon_t, 6.5)
 
 
 func _step_sitting_animation(delta: float, hud, modal: bool) -> void:
@@ -378,16 +466,22 @@ func _step_sitting_animation(delta: float, hud, modal: bool) -> void:
 			_sit_t = 0.0
 			if hud and hud.has_method("show_toast"):
 				if _sit_is_bench:
-					hud.show_toast("Sitting on park bench — press E or move to stand.", 2.6)
+					hud.show_toast("Sitting on bench", 1.8)
 				else:
-					hud.show_toast("Watching Live TV on Sofa! Press [E] to Change Channel / Move to Stand Up.", 3.0)
-		context_prompt = "[E] / WASD / Space to Stand Up" if _sit_is_bench else "[E] Change TV Channel  |  WASD / Space to Stand Up"
+					hud.show_toast("Watching TV", 1.8)
+		context_prompt = "Stand up" if _sit_is_bench else "[E] Next channel"
 	elif _sit_state == 3:
 		_sit_t += delta
 		_body_rig.rotation.y = lerp_angle(_body_rig.rotation.y, _sit_yaw, clampf(delta * 6.0, 0.0, 1.0))
 		global_position = target_pelvis
 		_apply_seated_pose(1.0, _sit_t)
-		context_prompt = "[E] / WASD / Space to Stand Up" if _sit_is_bench else "[E] Change TV Channel  |  WASD / Space to Stand Up"
+		if _sit_is_desk:
+			# Real typing animation on keyboard while seated at office/school/dispatch desks!
+			if _arm_l: _arm_l.rotation.x = -1.05 + sin(_sit_t * 14.0) * 0.09
+			if _arm_r: _arm_r.rotation.x = -1.05 + cos(_sit_t * 16.0) * 0.09
+			if _elbow_l: _elbow_l.rotation.x = -0.82
+			if _elbow_r: _elbow_r.rotation.x = -0.82
+		context_prompt = "Stand up" if _sit_is_bench else "[E] Next channel"
 	elif _sit_state == 4:
 		_sit_t = minf(1.0, _sit_t + delta * 2.6)
 		var ease_up := smoothstep(0.0, 1.0, _sit_t)
@@ -540,12 +634,12 @@ func _step_functional_action(delta: float, hud, modal: bool) -> void:
 				wm.player_car.total_score += 150
 			if hud and hud.has_method("show_toast"):
 				if _action_mode == "sleep":
-					hud.show_toast("Sleeping on %s! Health & Stamina Restored (+150 PTS). Press [E]/WASD to Wake." % _action_label, 3.2)
+					hud.show_toast("Resting — HP & Stamina restored (+150)", 2.2)
 				elif _action_mode == "shower":
-					hud.show_toast("Warm Rain Shower Active! Refreshed (+150 PTS). Press [E]/WASD to Finish.", 3.2)
+					hud.show_toast("Shower active (+150)", 2.2)
 				elif _action_mode == "tea":
-					hud.show_toast("Brewing & Sipping Hot Masala Chai! Steam rising (+150 PTS). Press [E]/WASD to Finish.", 3.2)
-		context_prompt = "[E] / WASD / Space to Finish"
+					hud.show_toast("Hot Masala Chai (+150)", 2.2)
+		context_prompt = "[E] Stop"
 	elif _action_state == 3:
 		_action_t += delta
 		_body_rig.rotation.y = lerp_angle(_body_rig.rotation.y, _action_yaw, clampf(delta * 6.0, 0.0, 1.0))
@@ -646,11 +740,16 @@ func _update_context_prompt() -> void:
 		if mc:
 			var bn: Dictionary = mc.get_nearest_bench(global_position, 2.4)
 			if not bn.is_empty():
-				context_prompt = "[E] Sit on %s" % str(bn.label)
+				context_prompt = "[E] Sit · %s" % str(bn.label)
 				return
-			var dr: Dictionary = mc.get_nearest_door(global_position, 4.2)
+			if mc.has_method("get_nearest_prop"):
+				var pr_lp: Dictionary = mc.get_nearest_prop(global_position, 3.6)
+				if not pr_lp.is_empty():
+					context_prompt = str(pr_lp.prompt)
+					return
+			var dr: Dictionary = mc.get_nearest_door(global_position, 4.4)
 			if not dr.is_empty():
-				context_prompt = "[E] Enter %s (%d Floors)" % [str(dr.name), int(dr.floors)]
+				context_prompt = "[E] %s (%dF)" % [str(dr.name), int(dr.floors)]
 				return
 
 	var cd = get_tree().get_first_node_in_group("city_district")
@@ -693,6 +792,10 @@ func _trigger_primary_interact() -> void:
 	_interact_cd = 0.25
 	var wm = get_tree().get_first_node_in_group("world_manager")
 	var hud = get_tree().get_first_node_in_group("hud")
+
+	if _balloon_active:
+		_balloon_t = maxf(_balloon_t, 6.5)
+		return
 
 	if _sit_state == 3:
 		if _sit_is_bench:
@@ -738,7 +841,12 @@ func _trigger_primary_interact() -> void:
 			if not bn.is_empty():
 				start_sitting_on_bench(bn.seat_pos, float(bn.seat_yaw), str(bn.label))
 				return
-			var dr: Dictionary = mc.get_nearest_door(global_position, 4.2)
+			if mc.has_method("get_nearest_prop"):
+				var pr_lp: Dictionary = mc.get_nearest_prop(global_position, 3.6)
+				if not pr_lp.is_empty() and mc.has_method("trigger_prop"):
+					mc.trigger_prop(pr_lp, self)
+					return
+			var dr: Dictionary = mc.get_nearest_door(global_position, 4.4)
 			if not dr.is_empty() and ist:
 				ist.enter_building(dr, self)
 				return

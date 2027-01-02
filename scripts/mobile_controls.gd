@@ -149,16 +149,16 @@ func _build_ui() -> void:
 	_common_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_common_layer)
 
-	# Compact top-left quick menu strip below HUD badge
-	_make_tap_btn(_common_layer, "MAP", 82, 18, Vector2(56, 36), func():
+	# Compact top-left quick menu strip below HUD badge (generous gap so zero overlap!)
+	_make_tap_btn(_common_layer, "MAP", 86, 18, Vector2(56, 36), func():
 		var hud = get_tree().get_first_node_in_group("hud")
 		if hud and hud.has_method("toggle_nav_map"): hud.toggle_nav_map()
 	)
-	_make_tap_btn(_common_layer, "GARAGE", 82, 80, Vector2(70, 36), func():
+	_make_tap_btn(_common_layer, "GARAGE", 86, 80, Vector2(72, 36), func():
 		var hud = get_tree().get_first_node_in_group("hud")
 		if hud and hud.has_method("toggle_garage"): hud.toggle_garage()
 	)
-	_make_tap_btn(_common_layer, "USE [E]", 82, 156, Vector2(68, 36), func():
+	_make_tap_btn(_common_layer, "USE", 86, 158, Vector2(56, 36), func():
 		if not _wm: return
 		if bool(_wm.get("on_foot")) and _wm.get("player_walker"):
 			_wm.player_walker.trigger_interact_action()
@@ -249,22 +249,22 @@ func _build_ui() -> void:
 		Color(0.95, 0.60, 0.16, 0.74),
 		12
 	)
-	_make_tap_btn(_drive_layer, "CAM", 124, 18, Vector2(54, 34), func():
+	_make_tap_btn(_drive_layer, "CAM", 130, 18, Vector2(54, 34), func():
 		if _wm and _wm.get("player_car") and _wm.player_car.has_method("cycle_camera"):
 			_wm.player_car.cycle_camera()
 	)
-	_make_tap_btn(_drive_layer, "PARK", 124, 76, Vector2(54, 34), func():
+	_make_tap_btn(_drive_layer, "PARK", 130, 76, Vector2(54, 34), func():
 		if _wm and _wm.get("player_car") and _wm.player_car.has_method("toggle_park_lock"):
 			_wm.player_car.toggle_park_lock()
 	)
-	_make_tap_btn(_drive_layer, "GEAR", 124, 134, Vector2(52, 34), func():
+	_make_tap_btn(_drive_layer, "GEAR", 130, 134, Vector2(52, 34), func():
 		if _wm and _wm.get("player_car"):
 			var car = _wm.player_car
 			if not car.manual_gear_mode: car.set_manual_gear(1)
 			elif car.current_gear >= 5: car.set_auto_gear()
 			else: car.set_manual_gear(car.current_gear + 1)
 	)
-	_make_tap_btn(_drive_layer, "FIX", 124, 190, Vector2(44, 34), func():
+	_make_tap_btn(_drive_layer, "FIX", 130, 190, Vector2(44, 34), func():
 		if _wm and _wm.has_method("_recover_to_nearest_road"):
 			_wm._recover_to_nearest_road()
 	, Color(0.20, 0.48, 0.72, 0.76))
@@ -308,7 +308,7 @@ func _build_ui() -> void:
 	for wi in range(6):
 		var slot := wi
 		var lbl := "0" if wi == 0 else str(wi)
-		var wb := _make_tap_btn(_foot_layer, lbl, 124, 18 + float(wi) * 36.0, Vector2(32, 32), func():
+		var wb := _make_tap_btn(_foot_layer, lbl, 130, 18 + float(wi) * 36.0, Vector2(32, 32), func():
 			if _wm and _wm.get("action_systems"):
 				_wm.action_systems.select_weapon(slot)
 		)

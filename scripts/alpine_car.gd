@@ -131,6 +131,7 @@ var air_time: float = 0.0
 var is_drifting: bool = false
 var is_boosting: bool = false
 var is_parked: bool = false
+var car_hp: float = 100.0
 var driver_active: bool = true
 var test_throttle: float = 0.0
 var test_steer: float = 0.0
@@ -169,6 +170,12 @@ var _park_anchor_xz: Vector2 = Vector2.ZERO
 var _exit_handbrake: bool = false
 var _was_handbraking: bool = false
 var _shift_cut_t: float = 0.0
+var _prev_vel: Vector3 = Vector3.ZERO
+var _impact_cd: float = 0.0
+var _shake_t: float = 0.0
+var _shake_amp: float = 0.0
+var _hood_smoke: GPUParticles3D = null
+var _crash_sparks: GPUParticles3D = null
 
 var _body_holder: Node3D
 var _wheels: Array[VehicleWheel3D] = []
@@ -217,6 +224,35 @@ func _ready() -> void:
 	_camera.far = 1600.0
 	_camera.fov = 64.0
 	_spring_arm.add_child(_camera)
+
+	# Practical damage hood smoke (emits visibly when car_hp < 55%) + crisp collision sparks burst!
+	_hood_smoke = GPUParticles3D.new()
+	_hood_smoke.amount = 24; _hood_smoke.lifetime = 1.1; _hood_smoke.emitting = false
+	_hood_smoke.position = Vector3(0.0, 0.95, 1.35)
+	var hsm := ParticleProcessMaterial.new()
+	hsm.direction = Vector3(0, 1, 0); hsm.spread = 22.0
+	hsm.initial_velocity_min = 0.8; hsm.initial_velocity_max = 1.8
+	hsm.gravity = Vector3(0, 0.4, 0); hsm.color = Color(0.22, 0.22, 0.24, 0.65)
+	_hood_smoke.process_material = hsm
+	var hs_mesh := SphereMesh.new(); hs_mesh.radius = 0.14; hs_mesh.height = 0.28
+	_hood_smoke.draw_pass_1 = hs_mesh
+	var hs_mat := StandardMaterial3D.new(); hs_mat.albedo_color = Color(0.24, 0.24, 0.26, 0.55); hs_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_hood_smoke.material_override = hs_mat
+	add_child(_hood_smoke)
+
+	_crash_sparks = GPUParticles3D.new()
+	_crash_sparks.amount = 38; _crash_sparks.lifetime = 0.48; _crash_sparks.one_shot = true; _crash_sparks.explosiveness = 0.95
+	_crash_sparks.emitting = false
+	var csm := ParticleProcessMaterial.new()
+	csm.direction = Vector3(0, 0.6, 1); csm.spread = 80.0
+	csm.initial_velocity_min = 5.5; csm.initial_velocity_max = 14.0
+	csm.gravity = Vector3(0, -14.0, 0); csm.color = Color(1.0, 0.72, 0.20, 1.0)
+	_crash_sparks.process_material = csm
+	var cs_mesh := BoxMesh.new(); cs_mesh.size = Vector3(0.05, 0.05, 0.22)
+	_crash_sparks.draw_pass_1 = cs_mesh
+	var cs_mat := StandardMaterial3D.new(); cs_mat.albedo_color = Color(1.0, 0.85, 0.35); cs_mat.emission_enabled = true; cs_mat.emission = Color(1.0, 0.56, 0.12); cs_mat.emission_energy_multiplier = 4.5
+	_crash_sparks.material_override = cs_mat
+	add_child(_crash_sparks)
 
 	_headlights = SpotLight3D.new()
 	_headlights.position = Vector3(0.0, 0.65, 2.2)
@@ -696,7 +732,7 @@ func toggle_park_lock() -> void:
 		is_boosting = false
 		is_drifting = false
 	if hud and hud.has_method("show_toast"):
-		hud.show_toast("PARK LOCK ENGAGED [K] — Car locked in place! Press [K] again to drive." if is_parked else "PARK LOCK RELEASED [K] — Ready to drive!", 2.4)
+		hud.show_toast("Park Lock On" if is_parked else "Park Lock Off", 1.8)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1122,6 +1158,38 @@ func _physics_process(delta: float) -> void:
 		synth.boosting = is_boosting
 		synth.rpm_norm = engine_rpm_norm
 
+	# === VISIBLE & PRACTICAL COLLISION DETECTION & EFFECTS ===
+	_impact_cd = maxf(0.0, _impact_cd - delta)
+	var dv_vec := Vector3(linear_velocity.x - _prev_vel.x, 0.0, linear_velocity.z - _prev_vel.z)
+	var dv_spd := dv_vec.length()
+	if _impact_cd <= 0.0 and dv_spd > 4.2 and get_contact_count() > 0:
+		_impact_cd = 0.28
+		var hit_pos := global_position + global_transform.basis.z * 1.9 + Vector3(0, 0.65, 0)
+		var dmg := clampf(dv_spd * 1.5, 2.0, 26.0)
+		car_hp = maxf(10.0, car_hp - dmg)
+		_shake_t = 0.28
+		_shake_amp = clampf(dv_spd * 0.025, 0.08, 0.36)
+		if is_instance_valid(_crash_sparks):
+			_crash_sparks.global_position = hit_pos
+			_crash_sparks.restart()
+			_crash_sparks.emitting = true
+		var vfx_c = get_tree().get_first_node_in_group("vfx_manager")
+		if vfx_c:
+			if vfx_c.has_method("spawn_dust_puff"): vfx_c.spawn_dust_puff(hit_pos)
+			if vfx_c.has_method("spawn_drift_spark"): vfx_c.spawn_drift_spark(hit_pos, linear_velocity)
+		if wm and wm.get("npc_manager") and wm.npc_manager.has_method("alert_panic"):
+			wm.npc_manager.alert_panic(hit_pos, 20.0)
+		if dv_spd > 10.5:
+			var acts = wm.get("action_systems") if wm else null
+			var p_dmg := int(clampf((dv_spd - 8.0) * 1.1, 4.0, 22.0))
+			if acts and acts.has_method("damage_player"):
+				acts.damage_player(float(p_dmg), "Crash")
+			if hud and hud.has_method("show_toast"):
+				hud.show_toast("CRASH! Car %d%% · -%d HP" % [roundi(car_hp), p_dmg], 2.0)
+	if is_instance_valid(_hood_smoke):
+		_hood_smoke.emitting = (car_hp < 55.0)
+	_prev_vel = linear_velocity
+
 	_update_camera(delta)
 
 
@@ -1157,3 +1225,12 @@ func _update_camera(delta: float) -> void:
 		_cam_pivot.position = _cam_pivot.position.lerp(Vector3(0.0, 1.55 + clampf(speed_kmh / 320.0, 0.0, 0.14), 0.0), clampf(delta * 10.0, 0.0, 1.0))
 		_cam_pivot.rotation = Vector3(_pitch_offset, PI + _yaw_offset, 0.0)
 		_spring_arm.spring_length = lerpf(_spring_arm.spring_length, 6.2 + clampf(speed_kmh / 180.0, 0.0, 0.65) + (0.35 if is_boosting else 0.0), clampf(delta * 6.0, 0.0, 1.0))
+
+	if _shake_t > 0.0:
+		_shake_t = maxf(0.0, _shake_t - delta)
+		var f := (_shake_t / 0.28) * _shake_amp
+		_camera.h_offset = sin(float(Time.get_ticks_msec()) * 0.09) * f
+		_camera.v_offset = cos(float(Time.get_ticks_msec()) * 0.12) * f * 0.7
+	else:
+		_camera.h_offset = 0.0
+		_camera.v_offset = 0.0

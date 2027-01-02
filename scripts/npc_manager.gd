@@ -23,11 +23,11 @@ const KID_NAMES := [
 
 const DIALOGUE_LINES := [
 	"Traffic along 42nd Street moves quick — watch the crosswalks!",
-	"Every tower lobby with a glowing awning is open. Press E to go inside and ride the elevator!",
+	"Every tower lobby is open if you want to check out the rooftop view.",
 	"Bryant Park fountain is the calmest spot in Midtown.",
 	"Did you hear? Midtown Reserve Bank has a massive vault payout if you're brave enough.",
 	"Take the elevator up to the roof terrace — crazy skyline view up there.",
-	"Try hitting Tab for the garage, graphics mode, or jumping straight to Tokyo — Shibuya!",
+	"Traffic picks up quick between 6th Ave and Broadway — keep your eyes open!",
 	"If you hear sirens, clear the avenue — NYPD interceptors don't mess around.",
 ]
 

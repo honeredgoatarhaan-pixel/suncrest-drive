@@ -155,19 +155,31 @@ class AlpineRadar extends Control:
 
 		if is_ny and wm.get("manhattan_city"):
 			var mc = wm.get("manhattan_city")
-			var bp: Dictionary = mc.get("bryant_park")
-			if not bp.is_empty():
-				var p_c: Vector2 = to_radar.call(Vector3(float(bp.get("cx", 0.0)), 0.0, float(bp.get("cz", 0.0))))
-				if p_c.distance_to(c) < r - 10.0:
-					draw_rect(Rect2(p_c - Vector2(10, 8), Vector2(20, 16)), Color(0.20, 0.72, 0.34, 0.55))
-			for ax in mc.get("avenue_xs"):
-				var a0: Vector2 = to_radar.call(Vector3(float(ax), 0.0, -420.0))
-				var a1: Vector2 = to_radar.call(Vector3(float(ax), 0.0, 420.0))
-				draw_clipped_line.call(a0, a1, Color(0.86, 0.90, 0.96, 0.42), 2.4)
-			for sz in mc.get("street_zs"):
-				var s0: Vector2 = to_radar.call(Vector3(-280.0, 0.0, float(sz)))
-				var s1: Vector2 = to_radar.call(Vector3(280.0, 0.0, float(sz)))
-				draw_clipped_line.call(s0, s1, Color(0.76, 0.80, 0.88, 0.30), 1.6)
+			# Twin Islands LowPoly City Vector Radar: ocean + roads + color-coded buildings + ring highway!
+			draw_circle(c, r - 1.5, Color(0.06, 0.16, 0.25, 0.92))
+			for pk in mc.get("parks"):
+				var pc_r: Vector2 = to_radar.call(Vector3(float(pk.get("cx", 0.0)), 0.0, float(pk.get("cz", 0.0))))
+				if pc_r.distance_to(c) < r - 6.0:
+					var rw := maxf(3.0, float(pk.get("w", 20.0)) * sc * 0.45)
+					var rd_s := maxf(3.0, float(pk.get("d", 20.0)) * sc * 0.45)
+					draw_rect(Rect2(pc_r - Vector2(rw, rd_s), Vector2(rw * 2.0, rd_s * 2.0)), Color(0.18, 0.48, 0.26, 0.72))
+			for rd_r in mc.get("roads"):
+				var rc_r: Vector2 = to_radar.call(Vector3(float(rd_r.get("cx", 0.0)), 0.0, float(rd_r.get("cz", 0.0))))
+				if rc_r.distance_to(c) < r - 4.0:
+					var rr_w := maxf(1.8, float(rd_r.get("w", 10.0)) * sc * 0.5)
+					var rr_d := maxf(1.8, float(rd_r.get("d", 10.0)) * sc * 0.5)
+					draw_rect(Rect2(rc_r - Vector2(rr_w, rr_d), Vector2(rr_w * 2.0, rr_d * 2.0)), Color(0.45, 0.50, 0.58, 0.65))
+			var ring_r: Array = mc.get("ring_road_pts")
+			for ri in range(ring_r.size() - 1):
+				var rp0: Vector2 = to_radar.call(Vector3(float(ring_r[ri].x), 0.0, float(ring_r[ri].y)))
+				var rp1: Vector2 = to_radar.call(Vector3(float(ring_r[ri + 1].x), 0.0, float(ring_r[ri + 1].y)))
+				draw_clipped_line.call(rp0, rp1, Color(0.95, 0.68, 0.24, 0.72), 2.4)
+			for b in mc.get("buildings"):
+				var bc: Vector2 = to_radar.call(Vector3(float(b.cx), 0.0, float(b.cz)))
+				if bc.distance_to(c) < r - 5.0:
+					var bk := str(b.get("kind", "house"))
+					var bcol := Color(0.26, 0.68, 0.42, 0.85) if bk == "house" else (Color(0.26, 0.56, 0.88, 0.90) if bk in ["office", "apartment"] else Color(0.76, 0.64, 0.42, 0.88))
+					draw_rect(Rect2(bc - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), bcol)
 		elif is_sc:
 			var pts: Array = wm.get("main_road")
 			if pts.size() > 1:
@@ -297,37 +309,96 @@ class NavMapCanvas extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.045, 0.056, 0.072, 1.0))
-		for gi in range(1, 8):
-			var fx := size.x * (float(gi) / 8.0)
-			var fy := size.y * (float(gi) / 8.0)
-			draw_line(Vector2(fx, 0), Vector2(fx, size.y), Color(1, 1, 1, 0.05), 1.0)
-			draw_line(Vector2(0, fy), Vector2(size.x, fy), Color(1, 1, 1, 0.05), 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.052, 0.125, 0.205, 1.0))
 		if not wm or not wm.has_method("get_map_nav_data"):
 			return
 		var nd: Dictionary = wm.get_map_nav_data()
-		var he := float(nd.get("half_extent", 445.0))
+		var he := float(nd.get("half_extent", 430.0))
 		var map_id := str(nd.get("map_id", "manhattan"))
+		var font := ThemeDB.fallback_font
 
-		# Stylized roads & axes
 		if map_id == "manhattan":
-			for ax in nd.get("avenue_xs", []):
-				draw_line(_world_to_px(Vector3(float(ax), 0, -424), he), _world_to_px(Vector3(float(ax), 0, 424), he), Color(0.56, 0.62, 0.70, 0.85), 5.0)
-			for sz in nd.get("street_zs", []):
-				draw_line(_world_to_px(Vector3(-276, 0, float(sz)), he), _world_to_px(Vector3(276, 0, float(sz)), he), Color(0.42, 0.48, 0.56, 0.70), 3.0)
-			var bp: Dictionary = nd.get("bryant_park", {})
-			if not bp.is_empty():
-				var pcx := float(bp.get("cx", 0.0)); var pcz := float(bp.get("cz", 0.0))
-				var pw := float(bp.get("w", 76.0)) * 0.5; var pd := float(bp.get("d", 60.0)) * 0.5
+			# Exact Twin-Island Vector Cartography (ocean + islands + beach + hills + parks + 489 roads + bridge + ring loop + color-coded buildings!)
+			for wi in range(1, 14):
+				var wy := size.y * (float(wi) / 14.0)
+				draw_line(Vector2(0, wy), Vector2(size.x, wy), Color(0.10, 0.22, 0.34, 0.24), 1.0)
+			# Landmass green island rects (West Island & East Island around the central water channel!)
+			for isl in [Rect2(-500, -180, 405, 500), Rect2(5, -260, 505, 580)]:
+				var ip0 := _world_to_px(Vector3(isl.position.x, 0, isl.position.y), he)
+				var ip1 := _world_to_px(Vector3(isl.end.x, 0, isl.end.y), he)
+				draw_rect(Rect2(ip0, ip1 - ip0), Color(0.11, 0.18, 0.14, 0.96))
+			# Water channel overlays from actual manifest
+			for wt in nd.get("waters", []):
+				var wcx := float(wt.get("cx", 0.0)); var wcz := float(wt.get("cz", 0.0))
+				var whw := float(wt.get("w", 20.0)) * 0.5; var whd := float(wt.get("d", 20.0)) * 0.5
+				var wp0 := _world_to_px(Vector3(wcx - whw, 0, wcz - whd), he)
+				var wp1 := _world_to_px(Vector3(wcx + whw, 0, wcz + whd), he)
+				draw_rect(Rect2(wp0, wp1 - wp0), Color(0.052, 0.145, 0.245, 0.98))
+			# Sandy Beach
+			for bh in nd.get("beach", []):
+				var bcx := float(bh.get("cx", 0.0)); var bcz := float(bh.get("cz", 0.0))
+				var bhw := float(bh.get("w", 40.0)) * 0.5; var bhd := float(bh.get("d", 16.0)) * 0.5
+				var bp0 := _world_to_px(Vector3(bcx - bhw, 0, bcz - bhd), he)
+				var bp1 := _world_to_px(Vector3(bcx + bhw, 0, bcz + bhd), he)
+				draw_rect(Rect2(bp0, bp1 - bp0), Color(0.76, 0.66, 0.42, 0.85))
+			# Hills
+			for hl in nd.get("hills", []):
+				var hcx := float(hl.get("cx", 0.0)); var hcz := float(hl.get("cz", 0.0))
+				var hhw := float(hl.get("w", 40.0)) * 0.45; var hhd := float(hl.get("d", 40.0)) * 0.45
+				var hc := _world_to_px(Vector3(hcx, 0, hcz), he)
+				var hr := maxf(8.0, (_world_to_px(Vector3(hcx + hhw, 0, hcz), he).x - hc.x))
+				draw_circle(hc, hr, Color(0.20, 0.28, 0.18, 0.72))
+			# Parks
+			for pk in nd.get("parks", []):
+				var pcx := float(pk.get("cx", 0.0)); var pcz := float(pk.get("cz", 0.0))
+				var pw := float(pk.get("w", 20.0)) * 0.5; var pd := float(pk.get("d", 20.0)) * 0.5
 				var p0 := _world_to_px(Vector3(pcx - pw, 0, pcz - pd), he)
 				var p1 := _world_to_px(Vector3(pcx + pw, 0, pcz + pd), he)
-				draw_rect(Rect2(p0, p1 - p0), Color(0.18, 0.68, 0.34, 0.72))
+				draw_rect(Rect2(p0, p1 - p0), Color(0.16, 0.46, 0.26, 0.86))
+			# Actual 489 road rectangles!
+			for rd in nd.get("roads_rects", []):
+				var rcx := float(rd.get("cx", 0.0)); var rcz := float(rd.get("cz", 0.0))
+				var rhw := float(rd.get("w", 10.0)) * 0.5; var rhd := float(rd.get("d", 10.0)) * 0.5
+				var rp0 := _world_to_px(Vector3(rcx - rhw, 0, rcz - rhd), he)
+				var rp1 := _world_to_px(Vector3(rcx + rhw, 0, rcz + rhd), he)
+				draw_rect(Rect2(rp0, Vector2(maxf(1.6, rp1.x - rp0.x), maxf(1.6, rp1.y - rp0.y))), Color(0.32, 0.37, 0.44, 0.94))
+			# Red Suspension Bridge!
+			var br: Dictionary = nd.get("bridge", {})
+			if not br.is_empty():
+				var bcx := float(br.get("cx", 0.0)); var bcz := float(br.get("cz", 0.0))
+				var bhw := float(br.get("w", 80.0)) * 0.5; var bhd := maxf(8.0, float(br.get("d", 14.0)) * 0.5)
+				var bp0 := _world_to_px(Vector3(bcx - bhw, 0, bcz - bhd), he)
+				var bp1 := _world_to_px(Vector3(bcx + bhw, 0, bcz + bhd), he)
+				draw_rect(Rect2(bp0, bp1 - bp0), Color(0.88, 0.24, 0.22, 0.95))
+			# Zero-Dead-End Outer Ring Causeway Loop (crisp amber arterial!)
+			var rpts: Array = nd.get("ring_road_pts", [])
+			if rpts.size() >= 2:
+				var rline := PackedVector2Array()
+				for p in rpts:
+					rline.append(_world_to_px(Vector3(float(p.x), 0, float(p.y)), he))
+				draw_polyline(rline, Color(0.95, 0.68, 0.24, 0.90), 3.6, true)
+			# Color-coded real building footprints (houses=green, offices=blue, apartments=cyan, cafes=coral, shops=mint, stadium=gold!)
+			for b in nd.get("buildings", []):
+				var b_cx := float(b.get("cx", 0.0)); var b_cz := float(b.get("cz", 0.0))
+				var b_hw := float(b.get("w", 10.0)) * 0.46; var b_hd := float(b.get("d", 10.0)) * 0.46
+				var bp0 := _world_to_px(Vector3(b_cx - b_hw, 0, b_cz - b_hd), he)
+				var bp1 := _world_to_px(Vector3(b_cx + b_hw, 0, b_cz + b_hd), he)
+				var bk := str(b.get("kind", "house"))
+				var b_col := Color(0.28, 0.72, 0.44, 0.92)
+				if bk == "office": b_col = Color(0.32, 0.58, 0.92, 0.95)
+				elif bk == "apartment": b_col = Color(0.24, 0.78, 0.96, 0.95)
+				elif bk == "bank" or bk == "stadium": b_col = Color(0.98, 0.80, 0.20, 0.96)
+				elif bk == "hospital": b_col = Color(0.94, 0.34, 0.36, 0.95)
+				elif bk == "cafe": b_col = Color(0.94, 0.52, 0.38, 0.94)
+				elif bk == "shop": b_col = Color(0.38, 0.86, 0.72, 0.92)
+				elif bk == "factory": b_col = Color(0.84, 0.54, 0.24, 0.92)
+				draw_rect(Rect2(bp0, Vector2(maxf(2.2, bp1.x - bp0.x), maxf(2.2, bp1.y - bp0.y))), b_col)
 		elif map_id == "tokyo_shibuya":
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.07, 0.095, 1.0))
 			draw_line(_world_to_px(Vector3(-210, 140, 0), he), _world_to_px(Vector3(210, 140, 0), he), Color(0.55, 0.60, 0.68, 0.8), 10.0)
 			draw_line(_world_to_px(Vector3(0, 140, -210), he), _world_to_px(Vector3(0, 140, 210), he), Color(0.55, 0.60, 0.68, 0.8), 10.0)
 			draw_line(_world_to_px(Vector3(-180, 140, -72), he), _world_to_px(Vector3(180, 140, -72), he), Color(0.95, 0.32, 0.60, 0.65), 4.0)
 
-		var font := ThemeDB.fallback_font
 		for soc in nd.get("societies", []):
 			var sp := _world_to_px(soc.pos, he)
 			var half_sz := (float(soc.get("size", 90.0)) / (he * 2.0)) * size.x * 0.5
@@ -335,37 +406,66 @@ class NavMapCanvas extends Control:
 			draw_rect(Rect2(sp - Vector2(half_sz, half_sz), Vector2(half_sz * 2.0, half_sz * 2.0)), soc.color, false, 1.5)
 			draw_string(font, sp + Vector2(-half_sz, -half_sz - 4), str(soc.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, soc.color)
 
-		var draw_pill_label := func(pos: Vector2, text: String, col: Color) -> void:
-			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			draw_rect(Rect2(pos + Vector2(-3, -10), Vector2(tw + 6, 14)), Color(0.04, 0.05, 0.07, 0.84))
-			draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		# Smart collision-avoiding POI pill placer (reserves icon badges FIRST -> ZERO overlaps!)
+		var placed_rects: Array[Rect2] = []
+		for b_r in nd.get("banks", []):
+			var bpr := _world_to_px(b_r.pos, he); placed_rects.append(Rect2(bpr - Vector2(9, 9), Vector2(18, 18)))
+		for ps_r in nd.get("police", []):
+			var pspr := _world_to_px(ps_r.pos, he); placed_rects.append(Rect2(pspr - Vector2(9, 9), Vector2(18, 18)))
+		var sh_pre: Vector3 = nd.get("safehouse", Vector3.ZERO)
+		if sh_pre != Vector3.ZERO:
+			var shpr := _world_to_px(sh_pre, he); placed_rects.append(Rect2(shpr - Vector2(8, 8), Vector2(16, 16)))
 
-		for lm in nd.get("landmarks", []):
-			if str(lm.name) == "Suncrest Residency":
-				continue
-			var lp := _world_to_px(lm.pos, he)
-			draw_circle(lp, 4.5, lm.color)
-			var l_off := Vector2(-28, 22) if ("park" in str(lm.name).to_lower()) else Vector2(8, 4)
-			draw_pill_label.call(lp + l_off, str(lm.name), lm.color)
+		var draw_smart_label := func(anchor: Vector2, text: String, col: Color, pad_r: float) -> void:
+			var fsz := 10
+			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 8.0
+			var th := 15.0
+			var cands := [
+				Vector2(anchor.x + pad_r + 5.0, anchor.y - th * 0.5),
+				Vector2(anchor.x - pad_r - tw - 5.0, anchor.y - th * 0.5),
+				Vector2(anchor.x - tw * 0.5, anchor.y + pad_r + 5.0),
+				Vector2(anchor.x - tw * 0.5, anchor.y - pad_r - th - 5.0),
+				Vector2(anchor.x + pad_r + 5.0, anchor.y + pad_r + 3.0),
+				Vector2(anchor.x - pad_r - tw - 5.0, anchor.y - pad_r - th - 3.0),
+			]
+			var chosen := Rect2(cands[0], Vector2(tw, th))
+			for cv in cands:
+				var cl := Vector2(clampf(cv.x, 6.0, size.x - tw - 6.0), clampf(cv.y, 6.0, size.y - th - 6.0))
+				var rc := Rect2(cl, Vector2(tw, th))
+				var hits := false
+				for pr in placed_rects:
+					if rc.grow(2.0).intersects(pr):
+						hits = true; break
+				if not hits:
+					chosen = rc; break
+			placed_rects.append(chosen)
+			draw_rect(chosen, Color(0.035, 0.045, 0.065, 0.90))
+			draw_rect(chosen, Color(col.r, col.g, col.b, 0.35), false, 0.8)
+			draw_string(font, chosen.position + Vector2(4.0, 11.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
 
 		for b in nd.get("banks", []):
 			var bp := _world_to_px(b.pos, he)
 			draw_circle(bp, 8.0, Color(0.98, 0.78, 0.16))
-			draw_string(font, bp + Vector2(-4, 4), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.08, 0.08, 0.10))
-			draw_pill_label.call(bp + Vector2(12, 4), str(b.name), Color(1.0, 0.88, 0.34))
+			draw_string(font, bp + Vector2(-3.5, 4), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.08, 0.08, 0.10))
+			draw_smart_label.call(bp, str(b.name), Color(1.0, 0.88, 0.38), 8.0)
 
 		for ps in nd.get("police", []):
 			var psp := _world_to_px(ps.pos, he)
 			draw_circle(psp, 7.5, Color(0.20, 0.56, 1.0))
-			draw_string(font, psp + Vector2(-4, 4), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
-			draw_pill_label.call(psp + Vector2(11, 4), str(ps.name), Color(0.56, 0.82, 1.0))
+			draw_string(font, psp + Vector2(-3.5, 4), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
+			draw_smart_label.call(psp, str(ps.name), Color(0.56, 0.82, 1.0), 7.5)
 
 		var sh_p: Vector3 = nd.get("safehouse", Vector3.ZERO)
 		if sh_p != Vector3.ZERO:
 			var shp := _world_to_px(sh_p, he)
-			draw_rect(Rect2(shp - Vector2(7, 7), Vector2(14, 14)), Color(0.22, 0.86, 0.50))
-			draw_string(font, shp + Vector2(-4, 4), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.06, 0.08, 0.10))
-			draw_pill_label.call(shp + Vector2(12, 4), "Safehouse", Color(0.46, 0.96, 0.66))
+			draw_rect(Rect2(shp - Vector2(6.5, 6.5), Vector2(13, 13)), Color(0.22, 0.86, 0.50))
+			draw_string(font, shp + Vector2(-3.5, 4), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.06, 0.08, 0.10))
+			draw_smart_label.call(shp, "Safehouse", Color(0.46, 0.96, 0.66), 7.0)
+
+		for lm in nd.get("landmarks", []):
+			var lp := _world_to_px(lm.pos, he)
+			draw_circle(lp, 3.8, lm.color)
+			draw_smart_label.call(lp, str(lm.name), lm.color, 4.5)
 
 		var acts = wm.get("action_systems")
 		if acts:
@@ -480,9 +580,10 @@ func _build_ui() -> void:
 
 	# Top-Left: Clean minimal game badge with subtle amber left rule
 	var tl := PanelContainer.new()
-	tl.position = Vector2(18, 16)
+	_tl_card = tl
+	tl.position = Vector2(18, 12)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl.add_theme_stylebox_override("panel", _make_card_style(BG_CHIP, BORDER_SUBTLE, 8, 12, 8))
+	tl.add_theme_stylebox_override("panel", _make_card_style(BG_CHIP, BORDER_SUBTLE, 8, 12, 7))
 	root.add_child(tl)
 
 	var tl_row := HBoxContainer.new()
@@ -491,7 +592,8 @@ func _build_ui() -> void:
 	tl.add_child(tl_row)
 
 	var accent_bar := ColorRect.new()
-	accent_bar.custom_minimum_size = Vector2(3, 36)
+	_tl_accent = accent_bar
+	accent_bar.custom_minimum_size = Vector2(3, 32)
 	accent_bar.color = ACCENT
 	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl_row.add_child(accent_bar)
@@ -502,8 +604,9 @@ func _build_ui() -> void:
 	tl_row.add_child(tlv)
 
 	var title := Label.new()
+	_tl_title = title
 	title.text = "SUNCREST DRIVE"
-	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_font_size_override("font_size", 13)
 	title.add_theme_color_override("font_color", TEXT_PRIMARY)
 	tlv.add_child(title)
 
@@ -807,6 +910,9 @@ func _build_ui() -> void:
 var _elev_quick_row: HBoxContainer = null
 var _speed_card: PanelContainer = null
 var _speed_hints_lbl: Label = null
+var _tl_card: PanelContainer = null
+var _tl_accent: ColorRect = null
+var _tl_title: Label = null
 
 func _find_modal_panel(vb: Node) -> PanelContainer:
 	var n := vb
@@ -849,7 +955,7 @@ func _make_modal_panel(root: Control, w: int, h: int) -> VBoxContainer:
 	return vb
 
 
-func _modal_header(vb: VBoxContainer, title_text: String, close_hint: String) -> Label:
+func _modal_header(vb: VBoxContainer, title_text: String, _close_hint: String = "") -> Label:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	vb.add_child(row)
@@ -859,12 +965,6 @@ func _modal_header(vb: VBoxContainer, title_text: String, close_hint: String) ->
 	lbl.add_theme_font_size_override("font_size", 17)
 	lbl.add_theme_color_override("font_color", TEXT_PRIMARY)
 	row.add_child(lbl)
-	var hint := Label.new()
-	hint.text = close_hint
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 11)
-	hint.add_theme_color_override("font_color", TEXT_MUTED)
-	row.add_child(hint)
 	var x_btn := Button.new()
 	x_btn.text = "✕"
 	x_btn.custom_minimum_size = Vector2(30, 26)
@@ -974,7 +1074,7 @@ func _build_garage_ui(root: Control) -> void:
 	m_row.add_theme_constant_override("separation", 8)
 	vb.add_child(m_row)
 	for mdef in [
-		{"t": "New York", "id": "manhattan"},
+		{"t": "Suncrest Twin Islands", "id": "manhattan"},
 		{"t": "Tokyo — Shibuya", "id": "tokyo_shibuya"},
 	]:
 		var mid: String = mdef.id
@@ -1046,9 +1146,9 @@ func _build_garage_ui(root: Control) -> void:
 	foot_row.add_child(_garage_update_btn)
 
 	var grg_ig := Button.new()
-	grg_ig.text = "Instagram @arhaan.the.hounered.one"
-	grg_ig.add_theme_font_size_override("font_size", 11)
-	_style_button(grg_ig, "primary")
+	grg_ig.text = "@arhaan.the.hounered.one  ↗"
+	grg_ig.add_theme_font_size_override("font_size", 10)
+	_style_button(grg_ig, "ghost")
 	grg_ig.pressed.connect(func(): OS.shell_open("https://www.instagram.com/arhaan.the.hounered.one/"))
 	foot_row.add_child(grg_ig)
 
@@ -1129,7 +1229,7 @@ func _build_nav_map_ui(root: Control) -> void:
 	city_row.add_theme_constant_override("separation", 8)
 	vb.add_child(city_row)
 	for mdef in [
-		{"t": "New York", "id": "manhattan"},
+		{"t": "Suncrest Twin Islands", "id": "manhattan"},
 		{"t": "Tokyo — Shibuya Crossing", "id": "tokyo_shibuya"},
 	]:
 		var mid: String = mdef.id
@@ -1161,32 +1261,74 @@ func _build_nav_map_ui(root: Control) -> void:
 	map_frame.add_child(_nav_map_canvas)
 
 	_nav_map_status_lbl = Label.new()
-	_nav_map_status_lbl.text = "Left-click map to set GPS waypoint  ·  Right-click to clear  ·  $ Bank Vault  ·  P Police HQ  ·  H Safehouse"
+	_nav_map_status_lbl.text = "$ Bank   ·   P Police HQ   ·   H Safehouse"
 	_nav_map_status_lbl.add_theme_font_size_override("font_size", 11)
 	_nav_map_status_lbl.add_theme_color_override("font_color", TEXT_MUTED)
 	vb.add_child(_nav_map_status_lbl)
 
 
 func _build_controls_ui(root: Control) -> void:
-	var vb := _make_modal_panel(root, 640, 440)
+	var vb := _make_modal_panel(root, 640, 496)
+	vb.add_theme_constant_override("separation", 5)
 	_controls_panel = _find_modal_panel(vb)
-	_modal_header(vb, "Controls", "Tap outside or ✕")
+	_modal_header(vb, "Controls")
 
-	var sections := [
-		["Driving", "W / S  Accelerate, brake, reverse   ·   A / D  Steer   ·   Space  Drift / Handbrake\n1–5  Manual gears   ·   0  Auto gear   ·   Shift  Boost   ·   K  Park lock   ·   C  Camera   ·   R  Recover   ·   E  Exit"],
-		["On Foot & Action", "WASD  Walk   ·   Shift  Sprint   ·   Space  Jump   ·   E  Interact (cars, lifts, sliding doors, banks, props)\n1–5  Equip weapons (Pistol/SMG/Shotgun/Carbine/Sniper)   ·   0  Holster   ·   LMB  Fire   ·   R  Reload"],
-		["Menus & Cities", "N  GPS Navigation Map & Switch City (New York / Tokyo — Shibuya)\nTab  Garage, Graphics & Fast Travel   ·   G  Load OSM city   ·   U  Updates   ·   F3  Graphics   ·   F4  Weather   ·   M  Audio"],
+	var groups := [
+		["DRIVING", [
+			["W / S", "Accelerate, brake, reverse"],
+			["A / D", "Steer"],
+			["Space", "Handbrake / Drift"],
+			["Shift", "Nitro boost"],
+			["1–5 / 0", "Manual / Auto gear"],
+			["K", "Park lock"],
+			["C", "Camera"],
+			["R", "Road recovery"],
+			["E", "Exit vehicle"],
+		]],
+		["ON FOOT", [
+			["WASD", "Move"],
+			["Shift / Space", "Sprint / Jump"],
+			["E", "Interact / Enter"],
+			["1–5 / 0", "Weapons / Holster"],
+			["LMB / R", "Fire / Reload"],
+		]],
+		["SYSTEM", [
+			["N / Tab", "Map / Garage"],
+			["G / U", "World Loader / Updates"],
+			["F3 / F4 / M", "Graphics / Weather / Audio"],
+		]],
 	]
-	for sec in sections:
-		_section_label(vb, str(sec[0]))
-		var bd := Label.new()
-		bd.text = str(sec[1])
-		bd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		bd.add_theme_font_size_override("font_size", 12)
-		bd.add_theme_color_override("font_color", TEXT_PRIMARY)
-		vb.add_child(bd)
+	for grp in groups:
+		_section_label(vb, str(grp[0]))
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 16)
+		grid.add_theme_constant_override("v_separation", 2)
+		vb.add_child(grid)
+		for pair in grp[1]:
+			var row := HBoxContainer.new()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_theme_constant_override("separation", 8)
+			var kcap := PanelContainer.new()
+			kcap.custom_minimum_size = Vector2(92, 18)
+			kcap.add_theme_stylebox_override("panel", _make_card_style(Color(0.14, 0.17, 0.22, 0.96), BORDER_STRONG, 4, 6, 1))
+			var kl := Label.new()
+			kl.text = str(pair[0])
+			kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			kl.add_theme_font_size_override("font_size", 10)
+			kl.add_theme_color_override("font_color", ACCENT)
+			kcap.add_child(kl)
+			row.add_child(kcap)
+			var dl := Label.new()
+			dl.text = str(pair[1])
+			dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			dl.add_theme_font_size_override("font_size", 11)
+			dl.add_theme_color_override("font_color", TEXT_PRIMARY)
+			row.add_child(dl)
+			grid.add_child(row)
 
 	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 4)
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(spacer)
 
@@ -1196,23 +1338,43 @@ func _build_controls_ui(root: Control) -> void:
 
 	_ctrl_ver_btn = Button.new()
 	_ctrl_ver_btn.text = "Updates [U]"
-	_style_button(_ctrl_ver_btn, "ghost")
+	_ctrl_ver_btn.custom_minimum_size = Vector2(180, 30)
+	_style_button(_ctrl_ver_btn, "default")
 	_ctrl_ver_btn.pressed.connect(func(): toggle_update(true))
 	ctrl_btns.add_child(_ctrl_ver_btn)
 
-	var ctrl_ig := Button.new()
-	ctrl_ig.text = "Creator IG: @arhaan.the.hounered.one"
-	ctrl_ig.add_theme_font_size_override("font_size", 11)
-	_style_button(ctrl_ig, "default")
-	ctrl_ig.pressed.connect(func(): OS.shell_open("https://www.instagram.com/arhaan.the.hounered.one/"))
-	ctrl_btns.add_child(ctrl_ig)
-
 	var cls_b := Button.new()
 	cls_b.text = "Resume"
+	cls_b.custom_minimum_size = Vector2(0, 30)
 	cls_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_button(cls_b, "primary")
 	cls_b.pressed.connect(func(): toggle_controls(false))
 	ctrl_btns.add_child(cls_b)
+
+	_add_divider(vb)
+	var credit_row := HBoxContainer.new()
+	credit_row.add_theme_constant_override("separation", 8)
+	vb.add_child(credit_row)
+
+	var by_lbl := Label.new()
+	by_lbl.text = "Developed by Arhaan"
+	by_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	by_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	by_lbl.add_theme_font_size_override("font_size", 10)
+	by_lbl.add_theme_color_override("font_color", TEXT_MUTED)
+	credit_row.add_child(by_lbl)
+
+	var ig_link := Button.new()
+	ig_link.text = "@arhaan.the.hounered.one  ↗"
+	ig_link.focus_mode = Control.FOCUS_NONE
+	ig_link.add_theme_font_size_override("font_size", 10)
+	ig_link.add_theme_stylebox_override("normal", _make_card_style(Color(0.88, 0.28, 0.48, 0.12), Color(0.92, 0.34, 0.54, 0.40), 12, 10, 3))
+	ig_link.add_theme_stylebox_override("hover", _make_card_style(Color(0.88, 0.28, 0.48, 0.24), Color(0.98, 0.44, 0.62, 0.72), 12, 10, 3))
+	ig_link.add_theme_stylebox_override("pressed", _make_card_style(Color(0.88, 0.28, 0.48, 0.32), Color(0.98, 0.44, 0.62, 0.85), 12, 10, 3))
+	ig_link.add_theme_color_override("font_color", Color(0.98, 0.76, 0.84))
+	ig_link.add_theme_color_override("font_hover_color", Color(1.0, 0.90, 0.94))
+	ig_link.pressed.connect(func(): OS.shell_open("https://www.instagram.com/arhaan.the.hounered.one/"))
+	credit_row.add_child(ig_link)
 
 
 var _elev_grid: GridContainer = null
@@ -1268,27 +1430,13 @@ func open_interior_elevator_ui(bldg_name: String, cur_floor: int, max_floor: int
 					wm.interior_streamer.go_to_floor(qfl, wm.player_walker)
 			)
 			_elev_quick_row.add_child(qb)
-	if _elev_quick_row:
-		for qc in _elev_quick_row.get_children():
-			qc.queue_free()
-		for qdef in [["⚡ Lobby (G)", 0], ["★ Roof (%dF)" % max_floor, max_floor]]:
-			var qfl: int = int(qdef[1])
-			var qb := Button.new(); qb.text = str(qdef[0]); qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_style_button(qb, "primary" if qfl == cur_floor else "ok")
-			qb.pressed.connect(func():
-				close_elevator_ui()
-				var wm = get_tree().get_first_node_in_group("world_manager")
-				if wm and wm.get("interior_streamer") and wm.get("player_walker"):
-					wm.interior_streamer.go_to_floor(qfl, wm.player_walker)
-			)
-			_elev_quick_row.add_child(qb)
 	if _elev_grid:
 		for ch in _elev_grid.get_children():
 			ch.queue_free()
-		for fl in range(max_floor, -1, -1):
+		for fl in range(max_floor - 1, 0, -1):
 			var target_fl := fl
 			var b := Button.new()
-			b.text = "Lobby (G)" if fl == 0 else ("Roof (%dF)" % max_floor if fl == max_floor else "Floor %d" % fl)
+			b.text = "Floor %d" % fl
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_style_button(b, "primary" if fl == cur_floor else "default")
 			b.pressed.connect(func():
@@ -1864,7 +2012,7 @@ func _process(delta: float) -> void:
 		if bool(wm.get("on_foot")) and wm.get("player_walker"):
 			ptxt = str(wm.player_walker.context_prompt)
 		elif car and car.speed_kmh < 8.0:
-			ptxt = "Press E to step out"
+			ptxt = "[E] Exit"
 		if _prompt_lbl and _prompt_pill:
 			_prompt_lbl.text = ptxt
 			_prompt_pill.visible = (not ptxt.is_empty()) and (not is_modal_open())
@@ -1872,7 +2020,8 @@ func _process(delta: float) -> void:
 		if wm.race_active:
 			_race_lbl.text = "Sprint  %d/%d  ·  %.1fs" % [wm.next_cp_idx, wm.checkpoints.size(), wm.race_timer]
 		elif str(wm.get("current_map_id")) == "manhattan":
-			_race_lbl.text = "New York  ·  230 Buildings"
+			var b_cnt: int = wm.manhattan_city.buildings.size() if wm.get("manhattan_city") else 0
+			_race_lbl.text = "Twin Islands  ·  %d Buildings" % b_cnt
 		elif str(wm.get("current_map_id")) == "tokyo_shibuya":
 			_race_lbl.text = "Tokyo  ·  Shibuya Crossing"
 		else:
@@ -1884,18 +2033,33 @@ func _process(delta: float) -> void:
 			if ist_n and bool(ist_n.get("is_inside")):
 				_score_lbl.text = "Floor %d/%d  ·  Score %d" % [int(ist_n.current_floor), int(ist_n.total_floors), car.total_score if car else 0]
 			else:
-				_score_lbl.text = "Score %d  ·  Press E at glowing doors" % (car.total_score if car else 0)
+				_score_lbl.text = "Score %d" % (car.total_score if car else 0)
 		else:
 			_score_lbl.text = "Score %d  ·  Coins %d/12" % [car.total_score if car else 0, wm.coins_collected]
 
-		# Keep Radar, Speedometer & Mobile Touch Controls 100% collision-free!
+		# Keep Top-Left card, Touch Buttons, Radar & Speedometer 100% collision-free!
 		var mob_n = wm.get_node_or_null("MobileControls")
 		var mob_on: bool = (mob_n != null and bool(mob_n.visible))
+		if _tl_card:
+			if mob_on:
+				_tl_card.position = Vector2(18, 10)
+				_tl_card.add_theme_stylebox_override("panel", _make_card_style(BG_CHIP, BORDER_SUBTLE, 8, 10, 4))
+				if _tl_accent: _tl_accent.custom_minimum_size = Vector2(3, 28)
+				if _tl_title: _tl_title.add_theme_font_size_override("font_size", 11)
+				if _car_lbl: _car_lbl.add_theme_font_size_override("font_size", 10)
+				if _tech_lbl: _tech_lbl.add_theme_font_size_override("font_size", 9)
+			else:
+				_tl_card.position = Vector2(18, 16)
+				_tl_card.add_theme_stylebox_override("panel", _make_card_style(BG_CHIP, BORDER_SUBTLE, 8, 12, 8))
+				if _tl_accent: _tl_accent.custom_minimum_size = Vector2(3, 36)
+				if _tl_title: _tl_title.add_theme_font_size_override("font_size", 14)
+				if _car_lbl: _car_lbl.add_theme_font_size_override("font_size", 12)
+				if _tech_lbl: _tech_lbl.add_theme_font_size_override("font_size", 10)
 		if _radar:
 			if mob_on:
 				_radar.set_anchors_preset(Control.PRESET_TOP_LEFT)
-				_radar.offset_left = 18; _radar.offset_top = 166
-				_radar.offset_right = 122; _radar.offset_bottom = 270
+				_radar.offset_left = 18; _radar.offset_top = 176
+				_radar.offset_right = 120; _radar.offset_bottom = 278
 			else:
 				_radar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 				_radar.offset_left = 20; _radar.offset_top = -156
@@ -1903,8 +2067,8 @@ func _process(delta: float) -> void:
 		if _speed_card:
 			if mob_on:
 				_speed_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
-				_speed_card.offset_left = 132; _speed_card.offset_top = 166
-				_speed_card.offset_right = 286; _speed_card.offset_bottom = 266
+				_speed_card.offset_left = 130; _speed_card.offset_top = 176
+				_speed_card.offset_right = 282; _speed_card.offset_bottom = 276
 				if _speed_num_lbl: _speed_num_lbl.add_theme_font_size_override("font_size", 32)
 			else:
 				_speed_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)

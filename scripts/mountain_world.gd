@@ -1144,9 +1144,14 @@ func get_map_nav_data() -> Dictionary:
 			"map_id": "manhattan",
 			"name": manhattan_city.map_display_name,
 			"half_extent": maxf(manhattan_city.half_x, manhattan_city.half_z),
-			"avenue_xs": manhattan_city.avenue_xs,
-			"street_zs": manhattan_city.street_zs,
-			"bryant_park": manhattan_city.bryant_park,
+			"roads_rects": manhattan_city.roads,
+			"waters": manhattan_city.waters,
+			"parks": manhattan_city.parks,
+			"hills": manhattan_city.hills,
+			"beach": manhattan_city.beach,
+			"bridge": manhattan_city.bridge,
+			"ring_road_pts": manhattan_city.ring_road_pts,
+			"buildings": manhattan_city.buildings,
 			"roads": manhattan_city.road_waypoints,
 			"dirt": [],
 			"banks": action_systems.banks if action_systems else manhattan_city.banks,
@@ -1482,19 +1487,11 @@ func _recover_to_nearest_road() -> void:
 		var best_p: Vector3 = manhattan_city.spawn_pos
 		var best_yaw: float = manhattan_city.spawn_yaw
 		var best_d := 1e12
-		# Find closest clear straight Manhattan avenue or cross-street lane!
-		for ax in manhattan_city.avenue_xs:
-			var cz := clampf(cp.z, -manhattan_city.half_z + 24.0, manhattan_city.half_z - 24.0)
-			for loff in [0.0, 3.0, -3.0]:
-				var cand := Vector3(float(ax) + loff, 0.0, cz)
-				if _is_clear_for_car(cand, 0.0) and cp.distance_squared_to(cand) < best_d:
-					best_d = cp.distance_squared_to(cand); best_p = cand; best_yaw = 0.0
-		for sz in manhattan_city.street_zs:
-			var cx := clampf(cp.x, -manhattan_city.half_x + 24.0, manhattan_city.half_x - 24.0)
-			for loff in [0.0, 2.6, -2.6]:
-				var cand2 := Vector3(cx, 0.0, float(sz) + loff)
-				if _is_clear_for_car(cand2, PI * 0.5) and cp.distance_squared_to(cand2) < best_d:
-					best_d = cp.distance_squared_to(cand2); best_p = cand2; best_yaw = PI * 0.5
+		# Snap smoothly to closest clear road waypoint or Zero-Dead-End Ring Causeway!
+		for wp in manhattan_city.road_waypoints:
+			var cand: Vector3 = wp
+			if cp.distance_squared_to(cand) < best_d:
+				best_d = cp.distance_squared_to(cand); best_p = cand; best_yaw = 0.0
 		player_car.global_position = Vector3(best_p.x, 0.90, best_p.z)
 		player_car.rotation = Vector3(0.0, best_yaw, 0.0)
 		player_car.linear_velocity = Vector3.ZERO
@@ -1503,7 +1500,7 @@ func _recover_to_nearest_road() -> void:
 		player_car._exit_handbrake = false
 		player_car._park_anchor_set = false
 		if hud and hud.has_method("show_toast"):
-			hud.show_toast("Recovered to clear New York avenue", 2.0)
+			hud.show_toast("Recovered to nearest road", 1.8)
 		return
 
 	var cur_p := player_car.global_position
@@ -1629,7 +1626,7 @@ func warp_downtown() -> void:
 	if current_map_id == "manhattan" or current_map_id == "tokyo_shibuya":
 		respawn_current_map()
 		if hud and hud.has_method("show_toast"):
-			hud.show_toast("New York — Press E at any glowing door!" if current_map_id == "manhattan" else "Shibuya Scramble", 3.0)
+			hud.show_toast("New York" if current_map_id == "manhattan" else "Shibuya Scramble", 2.0)
 		return
 	if on_foot:
 		enter_vehicle()
@@ -1659,7 +1656,7 @@ func warp_downtown() -> void:
 		player_car.angular_velocity = Vector3.ZERO
 	race_active = false
 	if hud and hud.has_method("show_toast"):
-		hud.show_toast("Suncrest Residency — Press E to step out", 3.4)
+		hud.show_toast("Suncrest Residency", 2.2)
 
 
 func exit_vehicle() -> void:
@@ -1683,8 +1680,6 @@ func exit_vehicle() -> void:
 	player_car.set_driver_active(false)
 	player_walker.set_active(true, candidate, player_car.rotation.y)
 	on_foot = true
-	if hud and hud.has_method("show_toast"):
-		hud.show_toast("On foot — Approach items and press E", 2.4)
 
 
 func ride_society_elevator(t_idx: int, floor_num: int, smooth_ride: bool = false) -> void:
@@ -1812,10 +1807,10 @@ func _process(delta: float) -> void:
 		var in_interior: bool = (interior_streamer != null and bool(interior_streamer.get("is_inside")))
 		if not in_interior:
 			if current_map_id == "manhattan" and manhattan_city:
-				if absf(active_actor.global_position.x) > manhattan_city.half_x - 3.0 or absf(active_actor.global_position.z) > manhattan_city.half_z - 3.0 or active_actor.global_position.y < -10.0:
+				if absf(active_actor.global_position.x) > manhattan_city.half_x + 40.0 or absf(active_actor.global_position.z) > manhattan_city.half_z + 40.0 or active_actor.global_position.y < -10.0:
 					respawn_current_map()
 					if hud and hud.has_method("show_toast"):
-						hud.show_toast("Returned inside New York boundary.", 2.0)
+						hud.show_toast("Returned inside Twin Islands boundary.", 2.0)
 			elif current_map_id != "suncrest":
 				if absf(active_actor.global_position.x) > 218.0 or absf(active_actor.global_position.z) > 218.0 or active_actor.global_position.y < 120.0:
 					respawn_current_map()

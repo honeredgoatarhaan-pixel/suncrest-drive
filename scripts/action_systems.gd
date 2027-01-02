@@ -23,7 +23,7 @@ var health: float = 100.0
 var wanted_stars: int = 0
 var wanted_heat: float = 0.0
 var rep_xp: int = 0
-var mission_text: String = "Visit a Bank Vault [$] or Cash Crate for a heist!"
+var mission_text: String = "Bank Vault [$] · Cash Crates"
 
 var active_weapon_idx: int = -1 # -1 = Holstered, 0..4 = Weapon 1..5
 var ammo: Array[int] = [15, 30, 8, 30, 5]
@@ -497,7 +497,7 @@ func _process(delta: float) -> void:
 		if _wm.get("hud") and _wm.hud.has_method("show_toast"):
 			_wm.hud.show_toast("HEIST COMPLETE! Banked $%d at Safehouse!" % pending_loot, 3.8)
 		pending_loot = 0; active_heist_bank = ""; wanted_stars = 0; wanted_heat = 0.0
-		mission_text = "Visit a Bank Vault [$] or Cash Crate for a heist!"
+		mission_text = "Bank Vault [$] · Cash Crates"
 		stats_changed.emit()
 
 	# Cooldown & reset banks
@@ -584,7 +584,7 @@ func damage_player(amount: float, _src: String) -> void:
 		health = 100.0
 		wanted_stars = 0; wanted_heat = 0.0; pending_loot = 0; active_heist_bank = ""
 		cash = maxi(0, cash - 500)
-		mission_text = "Recovered at Hospital — visit a Bank [$] for a heist!"
+		mission_text = "Recovered at Hospital"
 		if _wm:
 			if _wm.has_method("respawn_current_map"):
 				_wm.respawn_current_map()

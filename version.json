@@ -1,7 +1,7 @@
 {
-  "version": 15,
-  "version_name": "v1.1.2",
+  "version": 17,
+  "version_name": "v1.2.0",
   "engine_version": 3,
-  "notes": "Major mobile UI & control overhaul: moved Radar + compact Speedometer out of touch joystick/buttons zone (zero overlap!), replaced fragile mobile key taps with direct actions + added FIX road-recovery button + active weapon highlight, fixed interior elevator keyboard shortcuts & added Lobby/Roof quick-jump bar, made all modals viewport-fitted & scrollable, fixed duplicate Nav Map labels with dark pills, and updated New York HUD counters.",
+  "notes": "Replaced default map with the assembled LowPoly_City_01Ready twin-island city (West Village/Beach/Farm + Red Suspension Bridge + East Downtown/Stadium/Industrial) with a Zero-Dead-End Outer Ring Causeway Loop, 240+ archetype-matched functional buildings (Houses, Apartments, Corporate Offices with desks & PCs, Bank, Police, Hospitals, Schools, Hotels, Cafes, Shops, Factory, Stadium), functional outdoor seats/mailboxes/crates/gas pumps/hoops/balloons, real vector Twin-Island Nav Map & radar, clean Controls modal + Instagram footer, zero HUD overlaps, and zero obvious UI hints.",
   "manifest_url": "https://github.com/honeredgoatarhaan-pixel/suncrest-drive/releases/latest/download/manifest.json"
 }
